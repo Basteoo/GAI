@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Game Controller</title>
+  <style></style>
+</head>
+<body>
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3/dist/phaser.js"></script>
+  <script>
+    class TestScene extends Phaser.Scene {
+  constructor() {
+    super("TestScene");
+  }
+  preload(){
+    this.load.spritesheet('player','testiMg/palyer1.png',{
+      frameWidth:128,
+      frameHeight:128
+    })
+
+  }
+  create(){
+  //player 
+  this.player=this.physics.add.sprite(200,460,'player')
+  this.player.alive= true
+  this.player.setCollideWorldBounds(true);
+  this.player.health=200
+  this.player.state = "idle";
+  this.player.isAttacking = false;
+  this.player.isBlocking = false;
+  this.player.knockback=false
+// player hurtbox
+  this.player.hurtbox= this.add.rectangle(this.player.x-2,this.player.y+15,32,70,0x00ff00,0.3);
+  this.physics.add.existing(this.player.hurtbox)
+  this.player.hurtbox.body.setAllowGravity(false)
+// player hitbox
+  this.player.hitbox = this.add.rectangle(this.player.x+30,this.player.y+7,30,10,0xff0000,0.3)
+  this.physics.add.existing(this.player.hitbox)
+  this.player.hitbox.body.setAllowGravity(false)
+  this.player.hitbox.active=false
+  this.player.hitbox.visible=false
+// player health bar
+  this.playerHealthBar = this.add.graphics();
+//Ai char  
+  this.ai=this.physics.add.sprite(400,460,'player')
+  this.ai.alive= true
+  this.ai.setCollideWorldBounds(true);
+  this.ai.health=200
+  this.ai.state = "idle";
+  this.ai.isAttacking = false;
+  this.ai.isBlocking = false;
+  this.ai.knockback=false
+// ai hurtbox
+  this.ai.hurtbox= this.add.rectangle(this.ai.x-2,this.ai.y+15,32,70,0x00ff00,0.3);
+  this.physics.add.existing(this.ai.hurtbox)
+  this.ai.hurtbox.body.setAllowGravity(false)
+// ai hitbox
+  this.ai.hitbox = this.add.rectangle(this.ai.x+30,this.ai.y+7,30,10,0xff0000,0.3)
+  this.physics.add.existing(this.ai.hitbox)
+  this.ai.hitbox.body.setAllowGravity(false)
+  this.ai.hitbox.active=false
+  this.ai.hitbox.visible=false
+// ai health bar
+  this.aiHealthBar = this.add.graphics();  
+// ground
+   const ground = this.physics.add.staticGroup();
+   ground.create(400,550,null).setDisplaySize(2000,50).refreshBody()
+   this.physics.add.collider(this.player,ground);
+   this.physics.add.collider(this.ai,ground);
+
+   this.anims.create({
+    key:'hit',
+    frames:this.anims.generateFrameNumbers('player',{start:0,end:3}),
+    frameRate : 18,
+    repeat: 0
+   })
+   
+   this.anims.create({
+      key:'hurt',
+      frames:this.anims.generateFrameNumbers('player',{start:3,end:7}),
+      frameRate:16,
+      repeat:1
+   })
+   
+   this.cursors = this.input.keyboard.createCursorKeys()
+    this.keys = this.input.keyboard.addKeys({
+    w: Phaser.Input.Keyboard.KeyCodes.W,
+    a: Phaser.Input.Keyboard.KeyCodes.A,
+    s: Phaser.Input.Keyboard.KeyCodes.S,
+    d: Phaser.Input.Keyboard.KeyCodes.D,
+    j: Phaser.Input.Keyboard.KeyCodes.J,
+    p:Phaser.Input.Keyboard.KeyCodes.P
+  });
+  // detectes for hits 
+    this.physics.add.overlap(this.player.hitbox,this.ai.hurtbox,()=>{
+      if(this.player.hitbox.active){
+        this.ai.health--
+        console.log("ai hit!",this.ai.health)
+
+        const knockbackX = 160;
+        this.ai.knockback=true
+        if(this.player.x < this.ai.x){
+          this.ai.setVelocityX(knockbackX);
+        } else {
+          this.ai.setVelocityX(-knockbackX);
+        }
+
+        this.time.delayedCall(200, () => {
+        this.ai.knockback = false;
+       });
+
+        if(this.ai.health<=0){
+          console.log("ai destroyed")
+          this.ai.destroy()
+          this.ai.hurtbox.destroy()
+          this.ai.hitbox.destroy()
+          this.ai.alive=false
+        }
+      }
+    })
+
+    this.physics.add.overlap(this.ai.hitbox,this.player.hurtbox,()=>{
+      if(this.ai.hitbox.active){
+        this.player.health--
+        console.log("player hit!",this.player.health)
+
+        const knockbackX = 160;
+        this.player.knockback=true
+        if(this.ai.x < this.player.x){
+          this.player.setVelocityX(knockbackX);
+        } else {
+          this.player.setVelocityX(-knockbackX);
+        }
+
+        this.time.delayedCall(200, () => {
+        this.player.knockback = false;
+        });
+
+        if(this.player.health<=0){
+          console.log("player destroyed")
+          this.player.destroy()
+          this.player.hurtbox.destroy()
+        }
+      }
+    })
+    this.trainingData = [];
+    this.aiRequestInProgress = false;
+    this.aiAction = "IDLE";
+    this.nextAIRequest = 0;
+  }
+  update(){
+    if(!this.player.alive) {return}
+    
+    this.player.hurtbox.x = this.player.x-2
+    this.player.hurtbox.y = this.player.y+15
+
+    //box=hit
+    let x,y
+    if(this.player.flipX){
+      x= this.player.x-33
+      y= this.player.y+7
+    }
+    else{
+    x = this.player.x + 33;
+    y = this.player.y + 6;  
+    }
+    this.player.hitbox.x=x
+    this.player.hitbox.y=y
+
+    let action="IDLE"
+
+    if(!this.player.knockback){
+
+    this.player.setVelocityX(0)
+    if(this.keys.w.isDown && this.player.body.touching.down){
+    
+    this.player.setVelocityY(-1300)
+    action = "JUMP";
+    this.player.hurtbox.x = this.player.x-2
+    this.player.hurtbox.y = this.player.y+15
+    }
+   
+    if(this.keys.a.isDown){
+      this.player.setVelocityX(-160)
+      this.player.flipX = true;
+      action = "LEFT";
+      //box=hurt
+      this.player.hurtbox.x = this.player.x-2
+      this.player.hurtbox.y = this.player.y+15
+    }
+
+    if(this.keys.d.isDown){
+      this.player.setVelocityX(160)
+      this.player.flipX = false;
+      action = "RIGHT";
+      //box=hurt
+      this.player.hurtbox.x = this.player.x-2
+      this.player.hurtbox.y = this.player.y+15  
+    }
+    if(this.keys.j.isDown){
+      this.player.anims.play('hit', true)
+      this.attack()
+      action = "ATTACK";
+    }
+ }
+    if(this.keys.p.isDown){
+      this.downloadTrainingData()
+    }
+    
+    if(!this.ai.alive) {return}
+    this.ai.hurtbox.x = this.ai.x-2
+    this.ai.hurtbox.y = this.ai.y+15
+    
+    //box=hit
+    let z,q
+    if(this.ai.flipX){
+      z= this.ai.x-33
+      q= this.ai.y+7
+    }
+    else{
+    z = this.ai.x + 33;
+    q = this.ai.y + 6;   
+    }
+    this.ai.hitbox.x=z
+    this.ai.hitbox.y=q
+    
+    if(!this.ai.knockback){
+    this.ai.setVelocityX(0)
+    if(!this.nextAction || this.time.now > this.nextAction)
+    {
+    // const act = this.randomAI();
+    
+    
+    this.nextAction =this.time.now + 1000;
+    }
+  }
+
+  if(!this.nextDatarecord || this.time.now > this.nextDatarecord)
+  {
+    this.trainingData.push({
+        state: this.getState(),
+        action: action
+    });
+
+    this.nextDatarecord = this.time.now + 100;
+  }
+
+  this.drawHealthBars()
+
+  if(this.time.now > this.nextAIRequest && !this.aiRequestInProgress)
+  {
+    this.aiRequestInProgress = true;
+    this.getAIaction().then(action=>{
+      this.aiAction = action;
+      console.log("python AI decided:",action)
+      this.performAction(action);
+    }).finally(()=>{
+      this.aiRequestInProgress = false;
+    });
+ 
+  this.nextAIRequest= this.time.now + 1000;
+ }
+
+  }
+  getState(){
+    return {
+        playerX: this.player.x,
+        playerY: this.player.y,
+
+        aiX: this.ai.x,
+        aiY: this.ai.y,
+
+        distance: Math.abs(
+            this.player.x - this.ai.x
+        ),
+
+        playerHealth: this.player.health,
+        aiHealth: this.ai.health,
+
+        playerAttacking:
+            this.player.isAttacking,
+
+        aiAttacking:
+            this.ai.isAttacking
+    };
+  }
+  performAction(action) {
+    switch(action) {
+
+        case "LEFT":
+            // Move left
+            this.ai.setVelocityX(-100);
+            this.ai.flipX = true;
+            break;
+
+        case "RIGHT":
+            // Move right
+            this.ai.setVelocityX(100);
+            this.ai.flipX = false;
+            break;
+
+        case "JUMP":
+            // Jump
+            if(this.ai.body.touching.down){
+            this.ai.setVelocityY(-1300)
+            }
+            break;
+
+        case "ATTACK":
+            // Attack
+            this.attackAI();
+            this.ai.anims.play('hit', true)
+            break;
+    }
+}
+  // randomAI(){
+  //   const action = Phaser.Math.Between(0, 4);
+  //   switch(action) {
+  //       case 0:
+  //           return "LEFT";
+  //           break;
+
+  //       case 1:
+  //           return "RIGHT";
+  //           break;
+  //       case 2:
+  //           return "ATTACK"
+  //           break;
+  //       case 3:
+  //           return "JUMP";
+  //           break;    
+    
+  //   }
+  // }
+  attack(){
+    this.player.hitbox.active=true
+    this.player.hitbox.visible=true
+    this.player.isAttacking=true
+
+    this.time.delayedCall(200,()=>{
+    this.player.hitbox.active=false
+    this.player.hitbox.visible=false  
+    this.player.isAttacking=false
+    })
+  }
+  attackAI(){
+    this.ai.hitbox.active=true
+    this.ai.hitbox.visible=true
+    this.ai.isAttacking=true
+
+    this.time.delayedCall(200,()=>{
+    this.ai.hitbox.active=false
+    this.ai.hitbox.visible=false  
+    this.ai.isAttacking=false
+    })
+  }
+  drawHealthBars() {
+
+    // ---------- Player ----------
+    this.playerHealthBar.clear();
+
+    // Border
+    this.playerHealthBar.fillStyle(0x000000);
+    this.playerHealthBar.fillRect(30, 30, 204, 24);
+
+    // Background
+    this.playerHealthBar.fillStyle(0xff0000);
+    this.playerHealthBar.fillRect(32, 32, 200, 20);
+
+    // Current Health
+    this.playerHealthBar.fillStyle(0x00ff00);
+    this.playerHealthBar.fillRect(32,32,(this.player.health / 200) * 200,20);
+
+    // ---------- AI ----------
+    this.aiHealthBar.clear();
+
+    this.aiHealthBar.fillStyle(0x000000);
+    this.aiHealthBar.fillRect(565, 30, 204, 24);
+
+    this.aiHealthBar.fillStyle(0xff0000);
+    this.aiHealthBar.fillRect(567, 32, 200, 20);
+
+    this.aiHealthBar.fillStyle(0x00ff00);
+    this.aiHealthBar.fillRect(567,32,(this.ai.health / 200) * 200,20);
+}
+  downloadTrainingData() {
+    const data = JSON.stringify(this.trainingData, null, 2);
+    const blob = new Blob([data], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "training_data.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+async getAIaction(){
+  const state = this.getState();
+  try{
+    const response = await fetch('http://127.0.0.1:8000/predict', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(state)
+    });
+    const data = await response.json();
+    console.log("AI action:", data.action);
+    return data.action;
+  } catch (error) {
+    console.error("Error fetching AI action:", error);
+    return "IDLE"; 
+}
+}
+}
+
+// Phaser Config
+const config = {
+  type: Phaser.AUTO,
+  width: window.innerWidth,
+  height: window.innerHeight,
+  scale: {
+    mode: Phaser.Scale.RESIZE,
+    autoCenter: Phaser.Scale.CENTER_BOTH
+  },
+   physics: {
+    default: 'arcade',
+    arcade: {
+      gravity: { y: 5600 }, // global gravity
+      debug: true
+    }
+  },
+  scene: [TestScene]
+};
+
+const game = new Phaser.Game(config);
+document.body.style.margin = "0";
+document.body.style.overflow = "hidden";
+  </script>
+</body>
+</html>
